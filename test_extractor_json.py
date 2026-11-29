@@ -21,6 +21,7 @@ from unittest import mock
 
 import db_setup
 import extractor_json as ex
+from identidad_texto import hash_identidad
 
 FRAG = (
     "El Ministerio de Economia anuncio el lunes un decreto que reduce el "
@@ -305,7 +306,7 @@ class TestProcesarFragmento(unittest.TestCase):
 
 # -------------------------------------------------------- Guardado en la BD
 ESQUEMA_PRUEBA = """
-CREATE TABLE versiones (id INTEGER PRIMARY KEY);
+CREATE TABLE versiones (id INTEGER PRIMARY KEY, hash_texto TEXT, texto_limpio TEXT);
 CREATE TABLE hechos (
   id INTEGER PRIMARY KEY,
   version_id INTEGER NOT NULL REFERENCES versiones(id),
@@ -317,7 +318,6 @@ CREATE TABLE hechos (
   motivo_rechazo TEXT,
   fecha_creacion TEXT NOT NULL
 );
-INSERT INTO versiones (id) VALUES (1);
 """
 # 2026-11-27: el esquema real es v4 y --guardar exige el indice unico de hechos.
 # Se toma la definicion de db_setup (una sola fuente de verdad); los tests no cambian.
@@ -332,6 +332,9 @@ class BaseConBD(unittest.TestCase):
         self.ruta = os.path.join(self._dir.name, "prueba.db")
         c = sqlite3.connect(self.ruta)
         c.executescript(ESQUEMA_PRUEBA)
+        # Fixture (2026-11-28): la version 1 contiene de verdad FRAG, con su hash de identidad real.
+        c.execute("INSERT INTO versiones (id, hash_texto, texto_limpio) VALUES (1, ?, ?)",
+                  (hash_identidad(FRAG), FRAG))
         c.commit()
         c.close()
         self.llamadas_conectar = 0
@@ -403,10 +406,13 @@ class TestGuardado(BaseConBD):
 
     def test_version_inexistente_falla_limpio_y_sin_filas(self):
         r = runner_falso(salida([hecho()]))
-        codigo, out, err = self.correr(["--input", FRAG, "--guardar", "--version-id", "999"], r)
+        with self.assertLogs("extractor_json", level="ERROR") as logs:
+            codigo, out, err = self.correr(["--input", FRAG, "--guardar", "--version-id", "999"], r)
         self.assertEqual(self.filas(), [])
-        self.assertIn("guardado_fallo", out + err)
-        self.assertEqual(codigo, 3)  # nada se pudo procesar con exito
+        # Contrato nuevo (2026-11-28): rechazo temprano por identidad (codigo 6), sin llamar al modelo.
+        self.assertIn("version_inexistente", "\n".join(logs.output))
+        self.assertEqual(r.llamadas, [])
+        self.assertEqual(codigo, 6)
 
     def test_no_se_guarda_nada_si_el_llm_fallo(self):
         codigo, _, _ = self.correr(["--input", FRAG, "--guardar", "--version-id", "1"],
@@ -498,7 +504,10 @@ class TestAislamiento(unittest.TestCase):
 
     def test_solo_libreria_estandar_mas_llm_runner_y_db(self):
         permitidos = {"argparse", "json", "logging", "os", "re", "sys", "time",
-                      "unicodedata", "decimal", "llm_runner", "db"}
+                      "unicodedata", "decimal", "llm_runner", "db",
+                      # 2026-11-28 (ampliacion explicita, ver Decisiones.md): modulos propios que NO
+                      # contienen el SELECT de identidad dentro de este archivo ni tocan el modelo.
+                      "identidad_texto", "db_setup"}
         self.assertLessEqual(self.modulos_importados(), permitidos)
 
     def test_no_hay_consultas_de_lectura_ni_borrado(self):

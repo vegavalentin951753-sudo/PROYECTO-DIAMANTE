@@ -20,6 +20,7 @@ import feedparser
 import trafilatura
 
 from db import BASE_DIR, ahora_utc, conectar
+from identidad_texto import hash_identidad
 
 # ----------------------------- Configuración -----------------------------
 FUENTES = [
@@ -93,8 +94,8 @@ def normalizar_texto(texto):
     return unicodedata.normalize("NFC", texto)
 
 def hash_texto(texto):
-    compacto = re.sub(r"\s+", " ", texto).strip()
-    return hashlib.sha256(compacto.encode("utf-8")).hexdigest()
+    # Identidad textual: UNICA definicion en identidad_texto.py (el extractor la verifica con ella).
+    return hash_identidad(texto)
 
 def decodificar(datos, charset):
     try:

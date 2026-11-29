@@ -239,7 +239,7 @@ check("6d la siguiente corrida completa el resto sin repetir ninguna", all(hits(
 check("6e Opinión existe y está deshabilitada; La Razón habilitada",
       {f["nombre"]: f.get("habilitada", True) for f in FUENTES_REALES} == {"larazon": True, "opinion": False}, FUENTES_REALES)
 
-print("\n== 7. Migración db_setup v2 -> v3 ==")
+print("\n== 7. Migración db_setup v2 -> v4 ==")
 M = TMP / "m.db"
 c = sqlite3.connect(M); c.row_factory = sqlite3.Row; c.executescript(db_setup.ESQUEMA)
 try:
@@ -257,8 +257,8 @@ if migrable:
     db_setup.conectar = con_m
     with contextlib.redirect_stdout(io.StringIO()) as o: rc1 = db_setup.main()
     k = con_m(); cols = {r[1] for r in k.execute("PRAGMA table_info(documentos)")}
-    check("7a migra v2→v3 sin perder datos", rc1 == 0 and {"ultima_revision", "proxima_revision", "ultimo_error"} <= cols
-          and k.execute("select count(*) from documentos").fetchone()[0] == 1 and k.execute("PRAGMA user_version").fetchone()[0] == 3)
+    check("7a migra v2→v4 sin perder datos", rc1 == 0 and {"ultima_revision", "proxima_revision", "ultimo_error"} <= cols
+          and k.execute("select count(*) from documentos").fetchone()[0] == 1 and k.execute("PRAGMA user_version").fetchone()[0] == 4)
     k.close()
     with contextlib.redirect_stdout(io.StringIO()): rc2 = db_setup.main()
     check("7b repetirla es inofensiva", rc2 == 0)

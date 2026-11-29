@@ -150,10 +150,80 @@ def duplicados_en_hechos(conn, limite=20):
     return [tuple(f) for f in conn.execute(SQL_DUPLICADOS_HECHOS, (limite,))]
 
 
+class IndiceHechosIncorrecto(Exception):
+    """Existe un indice con el nombre esperado pero NO es el esperado (o no es UNIQUE).
+    No se repara solo: no se borra ni se recrea nada sin decision del usuario."""
+
+    def __init__(self, estado, detalle):
+        super().__init__(f"{estado}: {detalle}")
+        self.estado = estado
+        self.detalle = detalle
+
+
+def _sql_canonico(sql):
+    """Quita blancos y pasa a minusculas SOLO fuera de literales '...'; asi
+    COALESCE(a, '') y coalesce(a,'') son iguales, pero '' y ' ' siguen distintos."""
+    out, en_literal = [], False
+    for ch in sql:
+        if ch == "'":
+            en_literal = not en_literal
+            out.append(ch)
+        elif en_literal:
+            out.append(ch)
+        elif not ch.isspace():
+            out.append(ch.lower())
+    return "".join(out)
+
+
+def _huella_indice(conn, nombre):
+    """Descripcion comparable del indice `nombre` sobre hechos, o None si no existe.
+    Combina PRAGMA index_list (unico / parcial), PRAGMA index_xinfo (columnas clave
+    por nombre, orden y collation; las expresiones salen con nombre NULL) y el SQL
+    guardado en sqlite_master (unico sitio donde esta el texto de las expresiones)."""
+    fila = next((f for f in conn.execute("PRAGMA index_list(hechos)") if f[1] == nombre), None)
+    if fila is None:
+        return None
+    claves = tuple((x[2], x[3], x[4]) for x in conn.execute(f"PRAGMA index_xinfo({nombre})") if x[5] == 1)
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (nombre,)).fetchone()
+    return {"unico": fila[2] == 1, "parcial": fila[4] == 1, "claves": claves,
+            "sql": _sql_canonico(sql[0] or "") if sql else ""}
+
+
+def _huella_esperada():
+    """La huella del indice correcto, sacada de crear ESQUEMA + SQL_INDICE_HECHOS en una
+    base en memoria: la definicion vive solo en SQL_INDICE_HECHOS."""
+    m = sqlite3.connect(":memory:")
+    try:
+        m.executescript(ESQUEMA)
+        m.executescript(SQL_INDICE_HECHOS)
+        return _huella_indice(m, NOMBRE_INDICE_HECHOS)
+    finally:
+        m.close()
+
+
+def estado_indice_hechos(conn):
+    """Solo lectura. Devuelve (estado, detalle):
+      'ok'                     existe, es UNIQUE y es exactamente el esperado
+      'ausente'                no hay indice con ese nombre
+      'no_unico'               existe con el nombre pero no es UNIQUE
+      'definicion_incorrecta'  existe y es UNIQUE pero difiere en columnas, expresiones,
+                               orden, collation o es parcial (WHERE)"""
+    real = _huella_indice(conn, NOMBRE_INDICE_HECHOS)
+    if real is None:
+        return "ausente", f"no existe el indice {NOMBRE_INDICE_HECHOS}"
+    if not real["unico"]:
+        return "no_unico", f"{NOMBRE_INDICE_HECHOS} existe pero no es UNIQUE"
+    esperado = _huella_esperada()
+    difs = [k for k in ("parcial", "claves", "sql") if real[k] != esperado[k]]
+    if difs:
+        return "definicion_incorrecta", (f"{NOMBRE_INDICE_HECHOS} difiere de la definicion esperada en: "
+                                         f"{', '.join(difs)}")
+    return "ok", "indice correcto"
+
+
 def indice_hechos_existe(conn):
-    """True si el indice unico de identidad existe y es realmente UNIQUE."""
-    return any(f[1] == NOMBRE_INDICE_HECHOS and f[2] == 1
-               for f in conn.execute("PRAGMA index_list(hechos)"))
+    """True solo si el indice existe Y su definicion es la esperada (antes solo miraba nombre y UNIQUE)."""
+    return estado_indice_hechos(conn)[0] == "ok"
 
 
 def migrar_v3_a_v4(conn):
@@ -166,7 +236,10 @@ def migrar_v3_a_v4(conn):
         grupos = duplicados_en_hechos(conn)
         if grupos:
             raise DuplicadosEnHechos(grupos)
-        conn.execute(SQL_INDICE_HECHOS)
+        conn.execute(SQL_INDICE_HECHOS)   # IF NOT EXISTS: un indice homonimo incorrecto NO se reemplaza...
+        estado, detalle = estado_indice_hechos(conn)
+        if estado != "ok":                # ...asi que se detecta aqui y se revierte todo
+            raise IndiceHechosIncorrecto(estado, detalle)
         conn.execute(f"PRAGMA user_version={VERSION_ESQUEMA}")
         conn.commit()
     except BaseException:
@@ -201,6 +274,15 @@ def main():
         print("Hay una base con un esquema desconocido (user_version=%d) en: %s" % (e.version, DB_PATH))
         print("Renómbrala y vuelve a ejecutar este script:")
         print("    mv diamante.db diamante_viejo.db")
+        return 1
+    except IndiceHechosIncorrecto as e:
+        conn.close()
+        print("NO se cambió nada: hay un índice %s con definición incorrecta (%s)." % (NOMBRE_INDICE_HECHOS, e.estado))
+        print("Detalle:", e.detalle)
+        print("No se repara solo. Procedimiento (con un backup hecho antes: python diagnostico_db.py backup):")
+        print("  1) sqlite3/python: DROP INDEX %s;   (solo borra el índice; ninguna fila de hechos)" % NOMBRE_INDICE_HECHOS)
+        print("  2) python db_setup.py               (lo recrea con la definición correcta)")
+        print("Riesgo: si hay hechos duplicados, el paso 2 se detendrá y los listará (no borra nada).")
         return 1
     except DuplicadosEnHechos as e:
         conn.close()

@@ -50,9 +50,15 @@ def _tablas(conn):
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
 
 
+def _estado_indice(conn):
+    """(estado, detalle) con la verificacion CENTRALIZADA de db_setup (existencia, UNIQUE y
+    definicion completa). Solo lee: sirve con la conexion de solo lectura."""
+    import db_setup   # import perezoso, igual que db; no se duplica la logica de comprobacion
+    return db_setup.estado_indice_hechos(conn)
+
+
 def _indice_ok(conn):
-    return any(f[1] == NOMBRE_INDICE_HECHOS and f[2] == 1
-               for f in conn.execute("PRAGMA index_list(hechos)"))
+    return _estado_indice(conn)[0] == "ok"
 
 
 def _db_por_defecto():
@@ -74,7 +80,14 @@ def cmd_base(conn, ruta, out):
     out("  filas por tabla: " + ", ".join(
         f"{t}={conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]}" for t in tablas))
     if "hechos" in tablas:
-        out(f"  indice unico {NOMBRE_INDICE_HECHOS}: " + ("PRESENTE" if _indice_ok(conn) else "FALTA (ejecutar db_setup.py)"))
+        estado_idx, detalle_idx = _estado_indice(conn)
+        if estado_idx == "ok":
+            texto_idx = "PRESENTE"
+        elif estado_idx == "ausente":
+            texto_idx = "FALTA (ejecutar db_setup.py)"
+        else:   # no_unico / definicion_incorrecta: existe con el nombre, pero NO es el esperado
+            texto_idx = f"INCORRECTO ({estado_idx}: {detalle_idx}; ver el procedimiento que imprime db_setup.py)"
+        out(f"  indice unico {NOMBRE_INDICE_HECHOS}: " + texto_idx)
         por_estado = conn.execute("SELECT estado, COUNT(*) FROM hechos GROUP BY estado ORDER BY estado").fetchall()
         out("  hechos por estado: " + (", ".join(f"{e}={n}" for e, n in por_estado) or "(ninguno)"))
     home = Path.home()
@@ -248,7 +261,11 @@ def cmd_backup(conn, ruta_origen, destino, out):
     out(f"  integrity_check de la copia: {integridad} | user_version: origen={uv} copia={uv_copia}")
     out(f"  filas por tabla (origen): {antes}")
     out(f"  filas por tabla (copia):  {despues}")
-    out("  VERIFICACION: " + ("OK, la copia es identica en contenido" if ok else "FALLO: la copia NO coincide; no la uses"))
+    # Garantia real: la copia se abre, pasa integrity_check, tiene las mismas filas por tabla y el mismo
+    # user_version. NO se compara el contenido fila por fila (ni el sha256 se contrasta con el origen).
+    out("  VERIFICACION: " + ("OK (integridad, filas por tabla y user_version coinciden; "
+                              "no se comparo el contenido fila por fila)"
+                              if ok else "FALLO: la copia NO coincide; no la uses"))
     out("  Recuerda copiarla FUERA del telefono (el backup en el mismo equipo no protege de perderlo).")
     return 0 if ok else 1
 

@@ -14,8 +14,10 @@ Por defecto corre en modo --dry-run: no escribe nada.
 
 Codigos de salida: 0 ok | 1 entrada vacia o ilegible | 2 argumentos
 invalidos | 3 todos los fragmentos procesados fallaron (LLM, JSON o guardado)
-| 4 la base no tiene el esquema v4 (indice unico de hechos); no se llamo al
-modelo | 5 algun fragmento no se pudo guardar (el resto si se guardo).
+| 4 la base no tiene el esquema v4 (indice unico de hechos correcto); no se
+llamo al modelo | 5 algun fragmento no se pudo guardar (el resto si se guardo)
+| 6 con --guardar, el texto de --input no es el de --version-id (identidad
+textual, ver identidad_texto.py); no se llamo al modelo ni se escribio nada.
 """
 import argparse
 import json
@@ -486,11 +488,17 @@ def guardar_resultado(conn, version_id, resultado, ahora):
 INDICE_IDENTIDAD = "ux_hechos_identidad"   # debe coincidir con db_setup.NOMBRE_INDICE_HECHOS
 
 
+def estado_esquema_para_guardar(conn):
+    """(estado, detalle) del indice unico de identidad; 'ok' solo si existe, es UNIQUE
+    y su definicion es la esperada. Una sola implementacion: db_setup.estado_indice_hechos."""
+    import db_setup  # import perezoso: solo con --guardar
+    return db_setup.estado_indice_hechos(conn)
+
+
 def esquema_listo_para_guardar(conn):
-    """True si `hechos` tiene el indice unico de identidad (esquema v4). Sin el,
+    """True si `hechos` tiene el indice unico de identidad CORRECTO (esquema v4). Sin el,
     ON CONFLICT DO NOTHING no detecta repetidos y reejecutar duplicaria filas."""
-    return any(f[1] == INDICE_IDENTIDAD and f[2] == 1
-               for f in conn.execute("PRAGMA index_list(hechos)"))
+    return estado_esquema_para_guardar(conn)[0] == "ok"
 
 
 def _cargar_db():
@@ -636,12 +644,24 @@ def main(argv=None, runner=None):
     if args.guardar:
         conectar, ahora_utc = _cargar_db()
         conn = conectar()
-        if not esquema_listo_para_guardar(conn):
+        estado_idx, detalle_idx = estado_esquema_para_guardar(conn)
+        if estado_idx != "ok":
             conn.close()
-            log.error("la base no tiene el indice unico %s (esquema v4): reejecutar duplicaria "
-                      "hechos. No se llamo al modelo ni se escribio nada. Ejecuta: python db_setup.py",
-                      INDICE_IDENTIDAD)
+            log.error("la base no tiene el indice unico %s correcto (esquema v4; %s: %s): reejecutar "
+                      "duplicaria hechos. No se llamo al modelo ni se escribio nada. Ejecuta: python db_setup.py",
+                      INDICE_IDENTIDAD, estado_idx, detalle_idx)
             return 4
+        # Identidad textual: el texto de --input debe ser el de --version-id. Va ANTES del modelo
+        # y de cualquier INSERT: si no coincide, no hay nada que deshacer. (La clave foranea solo
+        # prueba que el id existe, no que el texto sea suyo.)
+        import identidad_texto  # import perezoso; stdlib pura, sin acceso al modelo
+        try:
+            identidad_texto.verificar_identidad(conn, args.version_id, texto)
+        except identidad_texto.IdentidadError as e:
+            conn.close()
+            log.error("identidad textual rechazada (%s): %s. No se llamo al modelo ni se escribio nada.",
+                      e.codigo, e.mensaje)
+            return 6
 
     n_ok = n_rech = n_err_proc = n_err_guardado = 0
     ins_val = ins_rech = omi_val = omi_rech = sin_reg = 0

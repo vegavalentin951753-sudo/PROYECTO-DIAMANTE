@@ -19,6 +19,7 @@ from unittest import mock
 
 import db_setup
 import extractor_json as ex
+from identidad_texto import hash_identidad
 
 FECHA = "2026-11-27T12:00:00Z"
 FRAG = ("El Ministerio de Economia anuncio el lunes un decreto que reduce el "
@@ -67,8 +68,10 @@ class BaseConEsquemaReal(unittest.TestCase):
         db_setup.aplicar_esquema(c)
         c.execute("INSERT INTO documentos (id, url_canonica, url_original, fuente, primera_captura) "
                   "VALUES (1, 'u', 'u', 'prueba', ?)", (FECHA,))
+        # Fixture (2026-11-28): la version 1 contiene de verdad el texto que los tests procesan (FRAG),
+        # con su hash de identidad real; antes tenia hash 'h' y texto 'texto', que no correspondian.
         c.execute("INSERT INTO versiones (id, documento_id, hash_texto, texto_limpio, fecha_captura) "
-                  "VALUES (1, 1, 'h', 'texto', ?)", (FECHA,))
+                  "VALUES (1, 1, ?, ?, ?)", (hash_identidad(FRAG), FRAG, FECHA))
         c.commit()
         c.close()
         self.conexiones = 0
@@ -85,6 +88,14 @@ class BaseConEsquemaReal(unittest.TestCase):
         c.execute("PRAGMA foreign_keys=ON")
         self.addCleanup(c.close)
         return c
+
+    def cargar_version(self, texto, version_id=1):
+        """Fixture: hace que la version `version_id` contenga `texto` (con su hash real)."""
+        c = sqlite3.connect(self.ruta)
+        c.execute("UPDATE versiones SET texto_limpio = ?, hash_texto = ? WHERE id = ?",
+                  (texto, hash_identidad(texto), version_id))
+        c.commit()
+        c.close()
 
     def filas(self, columnas="version_id, tipo, estado, motivo_rechazo, cita_literal"):
         c = sqlite3.connect(self.ruta)
@@ -245,16 +256,20 @@ class TestMainGuardar(BaseConEsquemaReal):
         self.assertEqual((codigo, self.conexiones), (0, 0))
 
     def test_version_inexistente_con_esquema_real(self):
-        codigo, out, err = self.correr(["--input", FRAG, "--guardar", "--version-id", "999"],
-                                       runner_con(salida([hecho()])))
-        self.assertEqual(codigo, 3)
-        self.assertIn("guardado_fallo", out + err)
-        self.assertIn("guardado=1", out)
-        self.assertIn("filas_insertadas=0", out)
+        # Contrato nuevo (2026-11-28): la identidad se verifica ANTES del modelo -> codigo 6,
+        # el modelo no se llama y no hay escrituras (antes: fallaba por FK tras procesar, codigo 3).
+        r = runner_con(salida([hecho()]))
+        with self.assertLogs("extractor_json", level="ERROR") as logs:
+            codigo, out, err = self.correr(["--input", FRAG, "--guardar", "--version-id", "999"], r)
+        self.assertEqual(codigo, 6)
+        self.assertIn("version_inexistente", "\n".join(logs.output))
+        self.assertEqual(r.llamadas, [])
+        self.assertNotIn("Resumen", out)
         self.assertEqual(self.filas(), [])
 
     def test_fallo_parcial_de_guardado_da_codigo_5_y_conserva_lo_anterior(self):
         texto = "\n".join(f"Linea {i}. " + "x" * 600 for i in (1, 2, 3))
+        self.cargar_version(texto)
         original = ex.guardar_resultado
         llamadas = {"n": 0}
 
@@ -278,6 +293,7 @@ class TestMainGuardar(BaseConEsquemaReal):
 
     def test_corrida_interrumpida_y_reanudada_no_duplica(self):
         texto = "\n".join(f"Linea {i}. " + "x" * 600 for i in (1, 2, 3))
+        self.cargar_version(texto)
 
         def hecho_de(prompt):
             n = re.search(r"Linea (\d+)\.", prompt).group(1)
@@ -307,6 +323,7 @@ class TestMainGuardar(BaseConEsquemaReal):
 
     def test_errores_de_proceso_y_de_guardado_se_separan(self):
         texto = "\n".join(f"Linea {i}. " + "x" * 600 for i in (1, 2))
+        self.cargar_version(texto)
         respuestas = iter([{"ok": False, "err": "fallo"}, {"ok": True, "salida": salida([]), "perf": {}}])
         codigo, out, _ = self.correr(["--input", texto, "--guardar", "--version-id", "1"],
                                      lambda p, **kw: next(respuestas))

@@ -1,5 +1,9 @@
 """Crea, migra o verifica el esquema de diamante.db (v4). Se puede ejecutar varias veces sin riesgo.
 
+v5 (economico): este modulo NO migra a v5 ni crea tablas economicas (eso es db_migracion_economica.py).
+Solo RECONOCE una user_version=5 valida (arranca normal, sin migrar) y se detiene con una
+excepcion clara si la v5 esta incompleta/danada o si user_version > 5.
+
 v4 (2026-11-27): indice unico ux_hechos_identidad sobre `hechos`, para que reejecutar el
 extractor sobre una misma version no multiplique hechos identicos. La migracion v3 -> v4
 NO borra ni modifica filas: si ya hay duplicados, se detiene y los lista.
@@ -10,6 +14,7 @@ import sys
 from db import DB_PATH, conectar
 
 VERSION_ESQUEMA = 4
+VERSION_ESQUEMA_ECONOMICO = 5     # solo se reconoce; db_setup nunca migra a 5
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS documentos (
@@ -145,6 +150,14 @@ class EsquemaDesconocido(Exception):
         self.version = version
 
 
+class EsquemaV5Invalido(Exception):
+    """user_version=5 pero el esquema economico esta incompleto o danado. No se repara solo."""
+
+    def __init__(self, problemas):
+        super().__init__(f"esquema v5 incompleto o danado: {len(problemas)} problema(s)")
+        self.problemas = list(problemas)
+
+
 def duplicados_en_hechos(conn, limite=20):
     """Solo lectura. Lista de (version_id, tipo, estado, sujeto, accion, objeto, cita, n, ids)."""
     return [tuple(f) for f in conn.execute(SQL_DUPLICADOS_HECHOS, (limite,))]
@@ -249,8 +262,17 @@ def migrar_v3_a_v4(conn):
 
 
 def aplicar_esquema(conn):
-    """Crea o migra hasta la version actual. Lanza EsquemaDesconocido o DuplicadosEnHechos."""
+    """Crea o migra hasta la version actual. Lanza EsquemaDesconocido, EsquemaV5Invalido o DuplicadosEnHechos."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > VERSION_ESQUEMA_ECONOMICO:
+        raise EsquemaDesconocido(version)
+    if version == VERSION_ESQUEMA_ECONOMICO:
+        # v5 oficial valida: arranque normal SIN migrar (migrar_v3_a_v4 la rebajaria a 4).
+        from db_migracion_economica import verificar_esquema_v5     # import perezoso
+        resultado = verificar_esquema_v5(conn)
+        if not resultado.ok:
+            raise EsquemaV5Invalido(resultado.problemas)
+        return {"version_previa": version, "migrado_v2": False}
     tablas = {f[0] for f in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     migrado_v2 = False
     if "documentos" in tablas:
@@ -274,6 +296,13 @@ def main():
         print("Hay una base con un esquema desconocido (user_version=%d) en: %s" % (e.version, DB_PATH))
         print("Renómbrala y vuelve a ejecutar este script:")
         print("    mv diamante.db diamante_viejo.db")
+        return 1
+    except EsquemaV5Invalido as e:
+        conn.close()
+        print("NO se cambió nada: la base está en user_version=5 pero su esquema económico está incompleto o dañado.")
+        for problema in e.problemas[:10]:
+            print("  -", problema)
+        print("No se repara solo. Restaura un backup verificado o revisa con db_migracion_economica.verificar_esquema_v5.")
         return 1
     except IndiceHechosIncorrecto as e:
         conn.close()
@@ -307,7 +336,7 @@ def main():
 
     print("Base de datos:", DB_PATH)
     print("Esquema v%d | journal_mode=%s | integrity_check=%s | FTS5: %s | índice único hechos: %s" % (
-        VERSION_ESQUEMA,
+        conn.execute("PRAGMA user_version").fetchone()[0],
         conn.execute("PRAGMA journal_mode").fetchone()[0],
         conn.execute("PRAGMA integrity_check").fetchone()[0],
         fts5,

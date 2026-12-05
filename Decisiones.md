@@ -5,8 +5,72 @@
 * **Núcleo (6 módulos, intocables sin autorización explícita):** `adaptador_bcb.py`, `almacen_economico.py`, `db_migracion_economica.py`, `db_setup.py`, `decimal_economico.py`, `persistencia_economica.py`. SHA-256 documentados en `Estado.md §0`; los archivos **no se modificaron**, solo se documentó su hash.
 * **Producción intacta:** `diamante-prod` sigue en DB v4 con `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`. El recolector vivo no se tocó.
 * **Rotación de keys (2026-12-05):** 7 keys + Cloudflare `account_id` (8 líneas) rotadas y validadas contra sus endpoints. `SAMBANOVA` y `GITHUB` eliminadas (pago / revocada). `GEMINI` agregada (key GCP, no AI Studio). Procedimiento estándar: **nunca en `.bashrc`**, siempre en `~/.diamante_keys_tmp`.
-* **Arsenal free validado en vivo:** NVIDIA (31 modelos), OPENROUTER (432), COHERE (20), GROQ (11), GEMINI (50), CLOUDFLARE Workers AI (52), COARENA (24 — `coarena.ai/api/v1`, $1 USD/día real, no $5). Ver `AGENTS.md §4`.
+* **Arsenal free (según validación registrada en `AGENTS.md §4`, no verificada en esta auditoría):** NVIDIA (31 modelos), OPENROUTER (432), COHERE (20), GROQ (11), GEMINI (50), CLOUDFLARE Workers AI (52), COARENA (24 — `coarena.ai/api/v1`, $1 USD/día real, no $5).
 * **Próxima fase:** D — recolectores vivos BCB → INE → Aduana → MEFP. **No iniciada.**
+
+## [2026-12-05] - Cierre documental y contrato multi-IA (sesión 2)
+
+* **Contexto:** Sesión de limpieza, sanitización y actualización del contrato. HEAD al inicio: `32227ba` (Fase C cerrada). HEAD al cierre: `5586cd2`.
+
+* **Decisión: `AGENTS.md` versionado.** Antes era untracked (excluido por `.git/info/exclude`). Ahora está en `origin/main` (commit `7250f29`) con §1-§8: roles multi-IA, reglas #14-#25, criterios de evaluación. **Motivo:** el contrato del proyecto debe estar versionado para auditoría y recuperación tras pérdida de disco. **Trade-off:** el contenido debe sanitizarse (sin IPs/usuarios/alias/rutas internas).
+
+* **Decisión: separación info pública / info operativa local (regla #25).**
+  * **Versionado (repo):** contratos, arquitectura, decisiones, reglas, criterios, estado.
+  * **Local (NO versionado):** `~/.diamante_ops_local.md` con IPs, puertos, usuarios, alias SSH, rutas internas de producción, correspondencias entre dispositivos.
+  * **Motivo:** exponer conjuntamente datos de infraestructura revela topología y organización. Aunque la IP sea privada, la combinación es sensible.
+
+* **Decisión: reglas #14-#25 (contrato multi-IA).**
+  * **#14** Lista cerrada de "es arquitectónico" → escala a Sonnet.
+  * **#15** Un dueño por archivo por ronda (anti-spaghetti).
+  * **#16** Diff acotado (≤50 L normal, ≤30 L degradado).
+  * **#17** Presupuesto Sonnet 40/30/30 (diseño/corrección/reserva).
+  * **#18** Test de regresión obligatorio en cada corrección.
+  * **#19** Auditoría cruzada solo si Hydrogen y Kimi discrepan.
+  * **#20** Código de producción solo Sonnet (patches ≤10 L por otros).
+  * **#21** Modo degradado: Sonnet ausente → Qwen/Hydrogen/Kimi con esqueleto, patch ≤30 L, test obligatorio.
+  * **#22** Ratificación obligatoria de parches provisionales (2 ventanas máx).
+  * **#23** Máximo 3 parches provisionales por ventana de Sonnet.
+  * **#24** Paquete a medida para agentes-app.
+  * **#25** Sanitización documental: sin IPs/usuarios/alias/rutas internas de producción en archivos versionados.
+  * **Estado:** documentadas en `AGENTS.md §3.5`. **NO auditadas arquitectónicamente.** Pendiente: revisión individual (ChatGPT H-05: especialmente #19, #20, #21). Se aplican como contrato operativo vigente pero pueden ser revisadas.
+
+* **Decisión: CoArena y cron nocturno NO son arquitectura.**
+  * **CoArena** es herramienta externa (24 modelos, $1/día, 1M ctx, según validación registrada en `AGENTS.md §4`, no verificada en esta auditoría). Uso: batch nocturno **opcional** para auditorías/resúmenes masivos. **Pendiente #11 (opcional).**
+  * **Cron nocturno** para CoArena: experimento, **NO parte de la arquitectura**. La arquitectura v2.0 solo prevé `termux-job-scheduler` (decisión 2026-11-24).
+  * **No existe un cron operativo del proyecto.** La planificación de tareas prevista en la arquitectura v2.0 utiliza `termux-job-scheduler`, conforme a la decisión del 2026-11-24.
+  * **Motivo:** evitar que ChatGPT (o cualquier agente) diseñe un cron que no debe existir.
+
+* **Decisión: aclaración de nomenclatura `adaptador_bcb.py` vs `bcb_adapter.py`.**
+  * **`adaptador_bcb.py`** (con "a") = módulo núcleo Fase C. **Existe.** SHA-256 en `Estado.md §0`. Intocable.
+  * **`bcb_adapter.py`** (sin "a") = nombre conceptual que ChatGPT usa para "el diseño de Fase D". **NO existe como archivo.**
+  * **Decisión pendiente:** ¿Fase D reutiliza `adaptador_bcb.py` o crea `bcb_adapter.py` nuevo? **Requiere dictamen de ChatGPT.**
+  * **Motivo:** evitar que ChatGPT asuma que `bcb_adapter.py` ya existe o que hay que reescribir `adaptador_bcb.py`.
+
+* **Organización de trabajo propuesta: líneas A/B/C/D (dictamen ChatGPT, NO arquitectura aprobada).**
+  * **A — Fase D: arquitectura** (Guardián + `bcb_adapter.py` + 5 decisiones `Estado.md §3`). **AHORA.**
+  * **B — Validación multi-IA** (#2 Qwen + #3 Kimi). Paralela.
+  * **C — Harness y entorno** (#5, #6, #8, #9). Después de A.
+  * **D — Infraestructura** (#4, Fase E, #11). **Sujeta a autorización independiente. La publicación de esta sección NO autoriza ninguna operación de infraestructura.**
+
+* **Estado:** el commit `5586cd2` está en `origin/main`. `AGENTS.md` y `CONTINUIDAD.md` están versionados en el estado publicado identificado por `5586cd2`. La actualización de `Decisiones.md` incorpora el resumen de continuidad de esta sesión.
+
+* **Pendiente (Fase D):**
+  * Guardián: auditar `extractor_json.py` (SIN modificar).
+  * `bcb_adapter.py`: diseñar contrato (5 decisiones en `Estado.md §3`).
+
+* **Pendiente (multi-IA):**
+  * #2: 3 tareas ciegas Qwen 4 Max (90/100).
+  * #3: 5 escenarios ciegos Kimi 3.1 Pro (100% críticos, 80% importantes, max 1 FP).
+
+* **Pendiente (harness):**
+  * #5: refrescar `~/diamante_lab/` desde `origin/main`.
+  * #6: consolidar `~/.ssh/config` (2 bloques duplicados).
+  * #8: pulir `~/.config/opencode/`. **Separar en subtareas** (H-04). No borrar `.bak` sin inventario. No modificar permisos globales sin justificación.
+  * #9: revisión del patrón `.json0` en `.gitignore` (posible typo `.json0` vs `.json`).
+
+* **Pendiente (infraestructura):**
+  * #4: archivar clone histórico en producción (SSH + autorización).
+  * #11: experimento CoArena ($1/día, 1M ctx) para batch nocturno de auditorías/resúmenes. **NO es arquitectura. NO autoriza ejecución.**
 
 # Registro de Decisiones Arquitectónicas (ADR)
 

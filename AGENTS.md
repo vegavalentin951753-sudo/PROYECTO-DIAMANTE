@@ -9,7 +9,7 @@
 
 * **Fase C:** CERRADA — 434 tests + 461 subtests verdes (~51s, pytest).
 * **Producción:** DB v4, recolector vivo intacto. Detalle operativo en `~/.diamante_ops_local.md`.
-* **Próxima fase:** D (recolectores vivos BCB → INE → Aduana → MEFP). **No iniciada.**
+* **Próxima fase:** D. **Alcance inmediato:** revisión de criterios del Guardián (`extractor_json.py`) + diseño de cron nocturno + `bcb_adapter.py` (5 decisiones de diseño pendientes en `Estado.md §3`). **Horizonte:** BCB → INE → Aduana → MEFP. **No iniciada.**
 
 ## 2. Fuente de verdad (leer antes de actuar)
 
@@ -210,7 +210,7 @@ Detalle operativo en `~/.diamante_ops_local.md`. **No se versiona.** Reglas:
 
 | # | Pendiente | Estado | Requiere |
 |---|---|---|---|
-| 1 | Incorporar `AGENTS.md` al repo (sanitizado) | ✅ En curso (D-2) | Commit + push |
+| 1 | Incorporar `AGENTS.md` al repo (sanitizado) | ✅ Completado en `7250f29` (pendiente push) | Push autorizado |
 | 2 | 3 tareas ciegas Qwen 4 Max | ⏳ Pendiente | Redacción + ChatGPT aprueba |
 | 3 | 5 escenarios ciegos Kimi 3.1 Pro | ⏳ Pendiente | Redacción + ChatGPT aprueba |
 | 4 | Archivar clone histórico en producción | ⏳ Pendiente | SSH + autorización |
@@ -219,4 +219,4 @@ Detalle operativo en `~/.diamante_ops_local.md`. **No se versiona.** Reglas:
 | 7 | Fase D: Guardián + `bcb_adapter.py` (5 decisiones) | ⏳ Pendiente | Sonnet + Hydrogen + Kimi |
 | 8 | Pulir harness (`~/.config/opencode/`) | ⏳ Pendiente | Ver hallazgos + `PENDIENTES_HARNESS.md` |
 | 9 | Revisar `bench_llm_*.json0` en `.gitignore` (posible typo) | ⏳ Observación menor | Ninguna |
-| 10 | Crear `~/.diamante_ops_local.md` | ✅ En curso (D-2) | — |
+| 10 | Crear `~/.diamante_ops_local.md` | ✅ Completado (local, no versionado) | — |

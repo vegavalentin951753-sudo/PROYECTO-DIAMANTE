@@ -2,7 +2,7 @@
 
 ## Estado actual (2026-12-05)
 
-**HEAD:** `876a0415c2876ad135bcebbe01d245ab58ca0468` (`main`)
+**Commit base de código (Fase C):** `876a0415c2876ad135bcebbe01d245ab58ca0468`
 **Fase C:** CERRADA (auditoría ChatGPT aprobada)
 **Producción:** host de producción intacto — DB v4, `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`. Detalle operativo en `~/.diamante_ops_local.md` (local, no versionado).
 
@@ -40,7 +40,7 @@ Ver `AGENTS.md §6`. Recordatorio rápido:
 
 Para evitar confusión en relevos futuros:
 
-- **Laboratorio local (`~/diamante_lab/`)** → conservado como histórico. Residuo pre-cierre documentado en `~/diamante_lab/ESTADO_LAB.md` y silenciado vía `.git/info/exclude` local + `git update-index --skip-worktree db_setup.py`. Los 5 módulos núcleo del lab son byte-idénticos a los del repo principal (SHA-256 verificado 2026-12-05).
+- **Laboratorio local (`~/diamante_lab/`)** → conservado como histórico. Residuo pre-cierre documentado en `~/diamante_lab/ESTADO_LAB.md` y silenciado vía `.git/info/exclude` local + `git update-index --skip-worktree db_setup.py` (**advertencia:** `--skip-worktree` oculta modificaciones locales de archivos rastreados; no reproducir sin inspección previa del estado del archivo y justificación explícita). Los 5 módulos núcleo del lab son byte-idénticos a los del repo principal (SHA-256 verificado 2026-12-05).
 - **Clone histórico en producción** → **no existe en el dispositivo personal**. El pendiente #4 del prompt de retomada se refiere al dispositivo de producción. Ese movimiento NO se ejecutó desde este dispositivo; queda pendiente en producción y requiere autorización + acceso SSH. Detalle operativo en `~/.diamante_ops_local.md`.
 - **`~/.ssh/config`** → **PENDIENTE** (bloque `Host` duplicado para el host de producción, unificar en próxima sesión, con backup previo). Detalle operativo en `~/.diamante_ops_local.md`.
 

@@ -1,3 +1,13 @@
+## [2026-12-05] - Cierre de Fase C (capa económica) + rotación de keys
+
+* **Estado:** CERRADA. HEAD `876a0415c2876ad135bcebbe01d245ab58ca0468`. Auditoría ChatGPT aprobada. Push a `origin/main`.
+* **Tests:** 434 passed + 461 subtests passed (~51s, pytest, Python 3.14.x).
+* **Núcleo (6 módulos, intocables sin autorización explícita):** `adaptador_bcb.py`, `almacen_economico.py`, `db_migracion_economica.py`, `db_setup.py`, `decimal_economico.py`, `persistencia_economica.py`. SHA-256 documentados en `Estado.md §0`; los archivos **no se modificaron**, solo se documentó su hash.
+* **Producción intacta:** `diamante-prod` sigue en DB v4 con `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`. El recolector vivo no se tocó.
+* **Rotación de keys (2026-12-05):** 7 keys + Cloudflare `account_id` (8 líneas) rotadas y validadas contra sus endpoints. `SAMBANOVA` y `GITHUB` eliminadas (pago / revocada). `GEMINI` agregada (key GCP, no AI Studio). Procedimiento estándar: **nunca en `.bashrc`**, siempre en `~/.diamante_keys_tmp`.
+* **Arsenal free validado en vivo:** NVIDIA (31 modelos), OPENROUTER (432), COHERE (20), GROQ (11), GEMINI (50), CLOUDFLARE Workers AI (52), COARENA (24 — `coarena.ai/api/v1`, $1 USD/día real, no $5). Ver `AGENTS.md §4`.
+* **Próxima fase:** D — recolectores vivos BCB → INE → Aduana → MEFP. **No iniciada.**
+
 # Registro de Decisiones Arquitectónicas (ADR)
 
 ## [2026-11-24] - Fase 0: Python 3.14 y Dependencias

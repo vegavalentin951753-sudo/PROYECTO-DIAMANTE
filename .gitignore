@@ -8,3 +8,4 @@ __pycache__/
 tick.log
 bench_llm_*.json0
 
+*.bak.*

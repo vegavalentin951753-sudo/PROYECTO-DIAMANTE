@@ -1,4 +1,30 @@
-# ESTADO (2026-11-29, hora local Bolivia; registros técnicos en UTC)
+# ESTADO — Proyecto Diamante
+
+## 0. Cierre de Fase C (2026-12-05) — VIGENTE
+
+* **HEAD:** `876a0415c2876ad135bcebbe01d245ab58ca0468` (`main`, sincronizado con `origin/main`).
+* **Fase C:** CERRADA. Auditoría ChatGPT aprobada el 2026-12-05.
+* **Tests:** **434 passed + 461 subtests passed** (~51s, pytest, Python 3.14.x, SQLite 3.54.x, modo WAL).
+* **Módulos núcleo de Fase C (intocables sin autorización explícita — regla 1):**
+
+| Módulo | SHA-256 |
+|---|---|
+| `adaptador_bcb.py` | `5f03ea39e00612702d8d2769828b3a51e38a0dcea130351e035af8f0452cf078` |
+| `almacen_economico.py` | `6566560edbb18f687e30d53f038553b421c72b7d2dc31906e6f33b35f1318e97` |
+| `db_migracion_economica.py` | `34b2888c9b7c6c0259b6cb73c7d7be07650e5eb90a954b8e3417d4eeff12c764` |
+| `db_setup.py` | `d976b265679d3ac2cdca0a38f784ab5f9c019bf7d4747351810519fa73bf5a9a` |
+| `decimal_economico.py` | `526f44829d2bba569e762d832786df81d7360b32e0776ff602f268103fcc774f` |
+| `persistencia_economica.py` | `0e2f259bf9facd658fc3aee451116129545cd031301bf5ec28c4b943ce2e91d7` |
+
+Los hashes documentan el estado aprobado; **los archivos no se modificaron** al escribir esta sección.
+
+* **Producción (`diamante-prod:~/diamante/diamante.db`, solo lectura):** `user_version=4`, `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`. Recolector vivo intacto.
+* **Keys:** 7 keys + Cloudflare `account_id` rotadas el 2026-12-05. Almacenadas en `~/.diamante_keys_tmp` (permisos 600). **Nunca en `.bashrc`.** Carga por sesión: `set -a; source ~/.diamante_keys_tmp; set +a`.
+* **Arsenal free validado:** NVIDIA, OPENROUTER, COHERE, GROQ, GEMINI, CLOUDFLARE Workers AI, COARENA. Detalle y uso previsto en `AGENTS.md §4`.
+* **Próxima fase:** D — recolectores vivos BCB → INE → Aduana → MEFP. **No iniciada.**
+
+---
+
 
 ## 1. Estado actual verificado (Realme 8 Pro / Termux)
 - **Entorno:** Termux oficial (F-Droid), Python 3.14.10, SQLite 3.54.1, modo WAL.

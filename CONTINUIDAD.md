@@ -4,7 +4,7 @@
 
 **HEAD:** `876a0415c2876ad135bcebbe01d245ab58ca0468` (`main`)
 **Fase C:** CERRADA (auditoría ChatGPT aprobada)
-**Producción:** `diamante-prod:~/diamante/` intacta — DB v4, `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`
+**Producción:** host de producción intacto — DB v4, `crudos=991`, `documentos=941`, `ejecuciones=760`, `hechos=20`, `versiones=991`. Detalle operativo en `~/.diamante_ops_local.md` (local, no versionado).
 
 ## Qué se hizo el 2026-12-05
 
@@ -14,9 +14,9 @@
 
 ## Pendientes post-cierre (documentados para no perderlos)
 
-- [ ] **Mover `~/repo_github/`** en Realme (HEAD `543907d`, sin commits sin pushear, sin cambios locales) a `~/diamante_backups/repo_github_legacy_20261205/`. Seguro, no se pierde nada.
-- [ ] **Refrescar `~/diamante_lab/`** (personal, HEAD `543907d`, 1 commit atrás) desde `origin/main` (`876a041`). Hacer **al iniciar Fase D**, no antes.
-- [ ] **Consolidar `~/.ssh/config`** — hay dos bloques `Host diamante-prod` duplicados. Unificar en uno solo con `User u0_a300`.
+- [ ] **Archivar clone histórico en producción** (HEAD `543907d`, sin commits sin pushear, sin cambios locales) a un directorio de backups. Requiere SSH + autorización. Seguro, no se pierde nada. Detalle operativo en `~/.diamante_ops_local.md`.
+- [ ] **Refrescar laboratorio local** (1 commit atrás) desde `origin/main`. Hacer **al iniciar Fase D**, no antes.
+- [ ] **Consolidar `~/.ssh/config`** — hay dos bloques `Host` duplicados para el host de producción. Unificar en uno solo. Detalle en `~/.diamante_ops_local.md`.
 - [ ] **`~/tmp_auditoria/`** (personal) — evaluar limpieza en Fase D.
 
 ## Qué sigue (Fase D) — orden propuesto
@@ -35,3 +35,29 @@ Ver `AGENTS.md §6`. Recordatorio rápido:
 - Backups antes de operaciones destructivas.
 - Confirmar antes de pasos irreversibles.
 - Documentar cada cambio en `Estado.md` / `CONTINUIDAD.md`.
+
+## Limpieza de relevo (2026-12-05)
+
+Para evitar confusión en relevos futuros:
+
+- **Laboratorio local (`~/diamante_lab/`)** → conservado como histórico. Residuo pre-cierre documentado en `~/diamante_lab/ESTADO_LAB.md` y silenciado vía `.git/info/exclude` local + `git update-index --skip-worktree db_setup.py`. Los 5 módulos núcleo del lab son byte-idénticos a los del repo principal (SHA-256 verificado 2026-12-05).
+- **Clone histórico en producción** → **no existe en el dispositivo personal**. El pendiente #4 del prompt de retomada se refiere al dispositivo de producción. Ese movimiento NO se ejecutó desde este dispositivo; queda pendiente en producción y requiere autorización + acceso SSH. Detalle operativo en `~/.diamante_ops_local.md`.
+- **`~/.ssh/config`** → **PENDIENTE** (bloque `Host` duplicado para el host de producción, unificar en próxima sesión, con backup previo). Detalle operativo en `~/.diamante_ops_local.md`.
+
+Nada de esto toca los 6 módulos núcleo ni producción.
+
+## Mapa de dispositivos (referencia para relevos)
+
+**Dispositivo personal** — dispositivo de trabajo diario.
+- Ruta del repo: `~/PROYECTO-DIAMANTE/`
+- Lab histórico: `~/diamante_lab/` (ver `~/diamante_lab/ESTADO_LAB.md`)
+- Backups locales: `~/diamante_backups/`
+- Comandos del prompt de inicio se ejecutan ACÁ.
+- **NO hay clone histórico de producción acá. NO hay acceso a producción desde acá sin SSH explícito.**
+- Detalle operativo en `~/.diamante_ops_local.md`.
+
+**Dispositivo de producción** — dispositivo de producción.
+- Ruta del repo vivo, base de datos, backups y conexión SSH: **detalle en `~/.diamante_ops_local.md` (local, no versionado)**.
+- **NO TOCAR sin dictamen previo + backup + rollback probado.**
+
+**Regla de oro:** cualquier pendiente que mencione "producción" se refiere al dispositivo de producción, NO al personal. Verificar con `hostname` antes de ejecutar `mv`, `rm`, o cualquier operación destructiva.
